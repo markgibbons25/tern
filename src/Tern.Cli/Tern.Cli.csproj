@@ -22,7 +22,7 @@
     <PackageIcon>tern-icon-256.png</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(BaseIntermediateOutputPath)package/README.md" Pack="true" PackagePath="\" Visible="false" />
     <None Include="..\..\assets\tern-icon-256.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
   <ItemGroup>
@@ -31,4 +31,24 @@
     <ProjectReference Include="..\Tern.Remote\Tern.Remote.csproj" />
     <InternalsVisibleTo Include="Tern.Core.Tests" />
   </ItemGroup>
+
+  <!--
+    nuget.org shows a README's HTML as plain text and has no repository for relative links to point
+    into. So the package carries a copy of the README without the logo block at its top, and with
+    relative links as full GitHub URLs, at the tag of the version being packed.
+  -->
+  <Target Name="WritePackageReadme" BeforeTargets="GenerateNuspec;_GetPackageFiles">
+    <PropertyGroup>
+      <_LogoBlock>(?s)^&lt;p align="left"&gt;.*?&lt;/p&gt;</_LogoBlock>
+      <_RelativeLink>[]][(](?![a-z]+:|#)([^)]+)[)]</_RelativeLink>
+      <_GitHubLink>]($(RepositoryUrl)/blob/v$(Version)/$1)</_GitHubLink>
+      <_Readme>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../README.md'))</_Readme>
+      <_Readme>$([System.Text.RegularExpressions.Regex]::Replace($(_Readme), $(_LogoBlock), '').TrimStart())</_Readme>
+      <_Readme>$([System.Text.RegularExpressions.Regex]::Replace($(_Readme), $(_RelativeLink), $(_GitHubLink)).TrimEnd())</_Readme>
+    </PropertyGroup>
+    <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($(_Readme), '(?m)^&lt;[a-z/!]'))"
+           Text="README.md has HTML that nuget.org would show as plain text. Leave it out of the package in the WritePackageReadme target." />
+    <WriteLinesToFile File="$(BaseIntermediateOutputPath)package/README.md" Lines="$([MSBuild]::Escape($(_Readme)))"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
 </Project>
